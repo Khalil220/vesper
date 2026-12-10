@@ -6,6 +6,7 @@ use url::Url;
 
 use crate::fetch::Fetcher;
 use crate::model::{Chapter, ChapterRef, NovelMeta, NovelStatus};
+use crate::annotation::strip_annotations;
 use crate::promo::strip_promo_paragraphs;
 use crate::source::{parse_status_hint, Source};
 use crate::util::clean_chapter_title;
@@ -296,7 +297,9 @@ fn decode_unicode_escapes(s: &str) -> String {
 }
 
 fn body_paragraphs(body: &str) -> Vec<String> {
-    decode_unicode_escapes(body)
+    let body = decode_unicode_escapes(body);
+    strip_annotations(&body)
+        .0
         .split('\n')
         .map(|line| strip_inline_markup(line).trim().to_string())
         .filter(|line| !line.is_empty())
@@ -535,6 +538,25 @@ mod tests {
         assert_eq!(
             ch.paragraphs,
             vec!["Skill Level: 2/5 -> 3/5", "Smile \u{1F600} and a path C:\\users stays."]
+        );
+    }
+
+    #[test]
+    fn annotation_tags_go_even_when_the_api_escaped_them() {
+        let escaped = |s: &str| {
+            s.replace('<', &format!("{}u003c", '\\'))
+                .replace('>', &format!("{}u003e", '\\'))
+        };
+        let annotated = r#"<anno data-annotation-id="17cdc603" data-title=""The Lightning Queen Returns!"">"The Lightning Queen Returns!" 1 </anno>"#;
+        let v = json!({
+            "number": 401.0,
+            "title": "Chapter 401",
+            "body": format!("{}\n{annotated}", escaped(annotated))
+        });
+        let ch = parse_read(&v, &a_ref(401)).unwrap();
+        assert_eq!(
+            ch.paragraphs,
+            vec![r#""The Lightning Queen Returns!""#, r#""The Lightning Queen Returns!""#]
         );
     }
 

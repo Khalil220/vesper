@@ -232,6 +232,7 @@ pub(crate) fn paragraph_texts(element: ElementRef) -> Vec<String> {
             _ => {}
         }
     }
+    let (raw, _) = crate::annotation::strip_annotations(&raw);
 
     let mut paragraphs = Vec::new();
     let mut lines: Vec<&str> = Vec::new();
@@ -322,6 +323,18 @@ mod tests {
                 "Second thought.",
                 "Source formatting  is   not a break.",
             ]
+        );
+    }
+
+    #[test]
+    fn annotations_the_page_shows_as_text_are_unwrapped() {
+        let html = "<div id=\"c\">\
+            <p>At &lt;anno data-annotation-id=\"cfae31aa\" data-title=\"DEFCON 2\"&gt;DEFCON 21&lt;/anno&gt;. Every agent knew.</p>\
+            <p>&lt;annotations style=\"display: none;\"&gt;Explanation in author&amp;#39;s note&lt;/annotations&gt;</p>\
+            </div>";
+        assert_eq!(
+            parse_chapter_body(html, "#c", "p").unwrap(),
+            vec!["At DEFCON 2. Every agent knew.", "Note: Explanation in author's note"]
         );
     }
 

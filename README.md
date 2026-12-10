@@ -286,6 +286,12 @@ in-story empire is untouched, because prose says "the Empire" and carries on
 past it, while the advert stops there. `--dry-run` counts them first so you can
 see what it would touch.
 
+It also unwraps the annotation tags some freewebnovel and chikari.moe chapters
+carry, copied from webnovel.com's paragraph comments: an `<anno ...>` tag around
+a passage with a stray comment count after it, and the author's hidden note for
+that passage. The passage is kept as it was, and the note becomes the chapter's
+last paragraph, starting with "Note:".
+
 Chapters it changes are marked for re-export, so run `vesper export <novel>`
 afterwards, or let `auto_append` handle it.
 

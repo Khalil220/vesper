@@ -197,6 +197,24 @@ rules-of-the-road.
     of 30,754 chapters, 51 distinct folded wordings, longest 133 characters,
     326 whole paragraphs dropped and 209 edited, nothing added to any chapter.
     The blind scan of the scrubbed copy finds only prose.
+- **webnovel.com's annotation tags are unwrapped and their notes kept.**
+  The aggregators copied webnovel's paragraph comments as escaped text, so
+  freewebnovel and chikari chapters can hold `<anno data-annotation-id="..."
+  data-title="TEXT">TEXT1</anno>` and, as the chapter's last paragraph,
+  `<annotations style="display: none;">the author's note</annotations>`.
+  `annotation::strip_annotations` runs at download (`source::paragraph_texts`
+  and chikari's `body_paragraphs`) and over stored text in `scrub`. The `1` is
+  the comment count glued onto the passage, and it can't be told apart from the
+  text's own digits ("DEFCON 21" is "DEFCON 2"), so the passage is the inner
+  text cut at the length of `data-title` with its tags removed and entities
+  decoded. The site doesn't escape quotes inside `data-title`
+  (`data-title=""..."">`), so the open tag ends at its first `">`. A title
+  that still doesn't line up loses only a trailing count of one to three
+  digits. The older form has no `data-title` and no count, and is only
+  unwrapped. The note becomes a closing `Note: ...` paragraph with its `<li>`
+  items joined; notes the site ran together stay that way ("60Reminder"),
+  since there is nothing to split them on. On the library: 51 tags and 37
+  notes in 48 chapters, matching an independent scan exactly.
 - **Refetch overwrites; it never deletes.** `refetch` re-downloads stored
   chapters and replaces their text, which is the escape hatch for a site that
   changed one after we saved it. Sync can't see those: a stored chapter is
@@ -487,14 +505,16 @@ Cargo workspace, two crates under `crates/`:
     Generic over `Fetcher`, which is the seam the tests feed canned JSON
     through; `resolve_on_chikari` is public so `examples/live_migration` can
     preview a real library without writing to it.
+  - `annotation` unwraps webnovel.com's annotation tags (see the invariant
+    above). Pure, used at download and by `scrub`.
   - `promo` holds the site-advert matcher (see the invariant above).
     `strip_promo` is pure and works on one paragraph; `strip_promo_paragraphs`
     leaves a chapter that is nothing but marks alone. `fold` is public so the
     audit example groups removals the same way.
   - `refetch` — re-download stored chapters and replace their text (see the
     invariant above). Overwrite-only; there is no delete path by design.
-  - `scrub` — strip injected site adverts from *stored* chapters, no network
-    (see the site-advert invariant above). Uses `promo::strip_promo`, the
+  - `scrub` — strip injected site adverts and annotation tags from *stored*
+    chapters, no network (see the invariants above). Uses `promo::strip_promo`, the
     same pure function the adapters apply at fetch time, and writes through
     `store::update_chapter_body` so the source attribution is left alone.
   - `repair` — re-fetch chapters stored as a site's gating placeholder (see the

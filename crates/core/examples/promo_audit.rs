@@ -111,12 +111,17 @@ fn scrub_copy(path: &PathBuf) -> Result<()> {
     let ids: Vec<i64> = store.list_subscriptions()?.iter().map(|n| n.id).collect();
     let mut chapters = 0usize;
     let mut marks = 0usize;
+    let mut annotations = 0usize;
     for id in ids {
         let report = scrub_novel(&store, id, false)?;
         chapters += report.chapters.len();
         marks += report.marks;
+        annotations += report.annotations;
     }
-    println!("\nscrubbed {marks} marks across {chapters} chapters in {}", path.display());
+    println!(
+        "\nscrubbed {marks} marks and {annotations} annotation tags across {chapters} chapters in {}",
+        path.display()
+    );
     Ok(())
 }
 

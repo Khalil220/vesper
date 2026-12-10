@@ -133,7 +133,7 @@ enum Command {
         #[arg(long, value_name = "MS")]
         delay_ms: Option<u64>,
     },
-    /// Remove site adverts from chapters you already have, without going online.
+    /// Remove site adverts and annotation tags from chapters you already have, without going online.
     Scrub {
         /// Novel id (see `vesper subs`) or exact title, in quotes if it has spaces, or `all`.
         novel: String,
@@ -1384,23 +1384,25 @@ async fn scrub(config: &Config, novel: String, dry_run: bool) -> Result<()> {
     };
 
     let mut total_marks = 0usize;
+    let mut total_annotations = 0usize;
     let mut total_chapters = 0usize;
     for n in &novels {
         let report = vesper_core::scrub_novel(&store, n.id, dry_run)?;
         if report.is_empty() {
             if novels.len() == 1 {
-                println!("{}: no site marks found.", n.title);
+                println!("{}: no site marks or annotation tags found.", n.title);
             }
             continue;
         }
         total_marks += report.marks;
+        total_annotations += report.annotations;
         total_chapters += report.chapters.len();
         let updated =
             !dry_run && config.auto_append && !export_and_track(&store, config, n).await.is_empty();
         println!(
             "{}: {} {} in {}{}.",
             n.title,
-            count(report.marks, "mark"),
+            removals(report.marks, report.annotations),
             if dry_run { "found" } else { "removed" },
             count(report.chapters.len(), "chapter"),
             if updated { "; EPUB updated" } else { "" }
@@ -1409,22 +1411,33 @@ async fn scrub(config: &Config, novel: String, dry_run: bool) -> Result<()> {
 
     if total_chapters == 0 {
         if novels.len() > 1 {
-            println!("No site marks found.");
+            println!("No site marks or annotation tags found.");
         }
     } else if dry_run {
         println!(
             "\n{} in {}. Run without --dry-run to remove them.",
-            count(total_marks, "mark"),
+            removals(total_marks, total_annotations),
             count(total_chapters, "chapter")
         );
     } else if !config.auto_append {
         println!(
             "\n{} removed from {}. Run `vesper export <id>` to update the EPUBs.",
-            count(total_marks, "mark"),
+            removals(total_marks, total_annotations),
             count(total_chapters, "chapter")
         );
     }
     Ok(())
+}
+
+fn removals(marks: usize, annotations: usize) -> String {
+    let mut parts = Vec::new();
+    if marks > 0 {
+        parts.push(count(marks, "mark"));
+    }
+    if annotations > 0 {
+        parts.push(count(annotations, "annotation tag"));
+    }
+    parts.join(" and ")
 }
 
 async fn export(config: &Config, novel: String, out: Option<PathBuf>) -> Result<()> {
@@ -2001,6 +2014,13 @@ mod tests {
             panic!("--help should print help");
         };
         assert!(!err.to_string().contains(update::FINISH_COMMAND));
+    }
+
+    #[test]
+    fn scrub_names_what_it_removed() {
+        assert_eq!(removals(2, 0), "2 marks");
+        assert_eq!(removals(0, 1), "1 annotation tag");
+        assert_eq!(removals(1, 3), "1 mark and 3 annotation tags");
     }
 
     #[test]

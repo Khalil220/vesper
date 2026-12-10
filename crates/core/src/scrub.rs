@@ -1,5 +1,6 @@
 use anyhow::Result;
 
+use crate::annotation::strip_annotations;
 use crate::promo::strip_promo;
 use crate::store::Store;
 
@@ -7,6 +8,7 @@ use crate::store::Store;
 pub struct ScrubReport {
     pub chapters: Vec<u32>,
     pub marks: usize,
+    pub annotations: usize,
 }
 
 impl ScrubReport {
@@ -21,18 +23,25 @@ pub fn scrub_novel(store: &Store, novel_id: i64, dry_run: bool) -> Result<ScrubR
     for chapter in store.load_chapters(novel_id)? {
         let mut cleaned = Vec::with_capacity(chapter.paragraphs.len());
         let mut marks = 0usize;
+        let mut annotations = 0usize;
         for paragraph in &chapter.paragraphs {
-            match strip_promo(paragraph) {
+            let (unwrapped, tags) = strip_annotations(paragraph);
+            annotations += tags;
+            let unwrapped = unwrapped.trim();
+            if unwrapped.is_empty() {
+                continue;
+            }
+            match strip_promo(unwrapped) {
                 None => marks += 1,
                 Some(kept) => {
-                    if kept != paragraph.trim() {
+                    if kept != unwrapped {
                         marks += 1;
                     }
                     cleaned.push(kept);
                 }
             }
         }
-        if marks == 0 || cleaned.is_empty() {
+        if (marks == 0 && annotations == 0) || cleaned.is_empty() {
             continue;
         }
         if !dry_run {
@@ -40,6 +49,7 @@ pub fn scrub_novel(store: &Store, novel_id: i64, dry_run: bool) -> Result<ScrubR
         }
         report.chapters.push(chapter.number);
         report.marks += marks;
+        report.annotations += annotations;
     }
 
     Ok(report)
@@ -103,6 +113,29 @@ mod tests {
         let report = scrub_novel(&store, id, true).unwrap();
         assert_eq!(report.marks, 1);
         assert_eq!(store.load_chapters(id).unwrap()[0].paragraphs.len(), 2);
+    }
+
+    #[test]
+    fn annotation_tags_go_and_their_text_and_note_stay() {
+        let (store, id) = store_with_chapter(&[
+            r#"The tension of a nation at <anno data-annotation-id="c" data-title="DEFCON 2">DEFCON 21</anno>. Enjoy more content from freewebnovel"#,
+            "Every agent knew.",
+            r#"<annotations style="display: none;">Explanation in author&#39;s note</annotations>"#,
+        ]);
+
+        let report = scrub_novel(&store, id, false).unwrap();
+        assert_eq!(report.chapters, vec![1]);
+        assert_eq!(report.annotations, 2);
+        assert_eq!(report.marks, 1);
+        assert_eq!(
+            store.load_chapters(id).unwrap()[0].paragraphs,
+            vec![
+                "The tension of a nation at DEFCON 2.",
+                "Every agent knew.",
+                "Note: Explanation in author's note",
+            ]
+        );
+        assert!(scrub_novel(&store, id, false).unwrap().is_empty());
     }
 
     #[test]
