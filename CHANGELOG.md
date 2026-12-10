@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+
+- Fix annotation tags such as `<anno data-annotation-id="...">` showing in
+  chapters from freewebnovel and chikari.moe, along with a stray "1" after the
+  annotated passage. The author's note for the passage now closes the chapter
+  as a "Note:" paragraph.
+
+### Upgrading
+
+To clean chapters you already have:
+
+```
+vesper scrub all
+```
+
 ## 1.5.0
 
 - Add `vesper update`, which downloads the latest release and replaces the
