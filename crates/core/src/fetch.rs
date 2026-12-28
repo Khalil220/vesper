@@ -188,8 +188,8 @@ async fn run_curl(mut cmd: tokio::process::Command) -> Result<std::process::Outp
     cmd.output().await.map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             anyhow!(
-                "`curl` was not found on PATH. It is required by the freewebnovel \
-                 and scribblehub sources (macOS and Windows 10+ ship it; on Linux \
+                "`curl` was not found on PATH. It is required by the freewebnovel, \
+                 royalroad and scribblehub sources (macOS and Windows 10+ ship it; on Linux \
                  install it, e.g. `sudo apt install curl` or `sudo dnf install curl`)."
             )
         } else {
@@ -433,6 +433,9 @@ mod tests {
         let err = run_curl(cmd).await.expect_err("spawning a missing binary must fail");
         let msg = err.to_string();
         assert!(msg.contains("curl"), "should mention curl: {msg}");
+        for site in ["freewebnovel", "royalroad", "scribblehub"] {
+            assert!(msg.contains(site), "should name {site}: {msg}");
+        }
         assert!(
             msg.contains("install") || msg.contains("PATH"),
             "should be actionable: {msg}"
