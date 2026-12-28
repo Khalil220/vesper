@@ -35,6 +35,17 @@ pub fn is_not_found(err: &anyhow::Error) -> bool {
     err.chain().any(|c| c.is::<NotFound>())
 }
 
+fn status_error(method: &str, url: &str, status: impl std::fmt::Display, body: &str) -> anyhow::Error {
+    if body.contains("challenges.cloudflare.com") {
+        anyhow!(
+            "{method} {url} was stopped by a Cloudflare browser check, which Vesper can't pass. \
+             It may clear up on its own; if it doesn't, try another site that has the novel."
+        )
+    } else {
+        anyhow!("{method} {url} returned HTTP {status}")
+    }
+}
+
 pub(crate) const DEFAULT_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
@@ -148,7 +159,8 @@ impl Fetcher for ReqwestFetcher {
                     if code == 404 || code == 410 {
                         return Err(anyhow!(NotFound { url: url.to_string(), status: code }));
                     }
-                    bail!("GET {url} returned HTTP {status}");
+                    let body = resp.text().await.unwrap_or_default();
+                    return Err(status_error("GET", url, status, &body));
                 }
                 Err(e) => {
                     let transient = e.is_timeout() || e.is_connect() || e.is_request();
@@ -281,7 +293,7 @@ impl Fetcher for CurlFetcher {
             if code == 404 || code == 410 {
                 return Err(anyhow!(NotFound { url: url.to_string(), status: code }));
             }
-            bail!("GET {url} returned HTTP {code}");
+            return Err(status_error("GET", url, code, body));
         }
     }
 
@@ -350,7 +362,7 @@ impl Fetcher for CurlFetcher {
                     String::from_utf8_lossy(&out.stderr).trim()
                 );
             }
-            bail!("POST {url} returned HTTP {code}");
+            return Err(status_error("POST", url, code, body));
         }
     }
 }
@@ -425,6 +437,59 @@ mod tests {
         let wrapped = bare.context("fetching chapter 190");
         assert!(is_not_found(&wrapped));
         assert!(!is_not_found(&anyhow!("GET x returned HTTP 503")));
+    }
+
+    fn serve(responses: usize, status: &'static str, body: &'static str) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}/page", listener.local_addr().expect("local address"));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(responses) {
+                let mut stream = stream.expect("accept");
+                let mut buf = [0u8; 8192];
+                let mut request = Vec::new();
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf).expect("read") {
+                        0 => break,
+                        n => request.extend_from_slice(&buf[..n]),
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("write");
+            }
+        });
+        url
+    }
+
+    async fn errors_from_every_tier(status: &'static str, body: &'static str) -> [String; 3] {
+        let url = serve(3, status, body);
+        let curl = CurlFetcher::new(Duration::ZERO);
+        let reqwest = ReqwestFetcher::new(Duration::ZERO).expect("client");
+        [
+            reqwest.get(&url).await.expect_err("reqwest get").to_string(),
+            curl.get(&url).await.expect_err("curl get").to_string(),
+            curl.post(&url, "").await.expect_err("curl post").to_string(),
+        ]
+    }
+
+    #[tokio::test]
+    async fn a_cloudflare_check_is_named_in_the_error() {
+        let page = "<title>Just a moment...</title>\n<script src=\"https://challenges.cloudflare.com/x\"></script>\n";
+        for msg in errors_from_every_tier("403 Forbidden", page).await {
+            assert!(msg.contains("Cloudflare browser check"), "{msg}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_refusal_keeps_its_status() {
+        for msg in errors_from_every_tier("403 Forbidden", "no").await {
+            assert!(msg.contains("returned HTTP 403"), "{msg}");
+            assert!(!msg.contains("Cloudflare"), "{msg}");
+        }
     }
 
     #[tokio::test]
