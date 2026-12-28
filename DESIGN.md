@@ -128,11 +128,11 @@ lives in the DB, not in RAM — so the main thing a resident daemon would buy
 - **Tiered fetcher behind a trait.** Pick the cheapest tier that works per-site;
   `build_source` selects it by host:
   1. `ReqwestFetcher` — plain `reqwest` with a browser UA + consistent browser
-     headers (chikari and royalroad need only this).
+     headers (chikari and novgo need only this).
   2. `CurlFetcher` — shells out to the system `curl` (built into Windows 10+).
-     Used for freewebnovel and scribblehub, whose Cloudflare challenges reqwest's
-     TLS ClientHello even with browser headers/HTTP-1.1 and even though both use
-     Schannel; curl's ClientHello passes. Chosen over pulling in a heavyweight
+     Used for freewebnovel, scribblehub and, since November 2026, royalroad,
+     whose Cloudflare challenges reqwest's TLS ClientHello even with browser
+     headers/HTTP-1.1 and even though both use Schannel; curl's ClientHello passes. Chosen over pulling in a heavyweight
      TLS-impersonation stack (originally sketched as `rquest`). `get` sends a full
      browser header set plus a `Referer`, and a `post` method (added to the
      `Fetcher` trait, default-erroring elsewhere) sends form-encoded AJAX POSTs —
@@ -313,7 +313,8 @@ Because the sync runs unnoticed, it must be inspectable. **Partially implemented
   randomized-per-request class `display:none` in a `<style>` block and gives the
   decoy `<p>`s that class, so the adapter collects the hidden classes and skips
   matching paragraphs (unit-tested; live pages sometimes define the class without
-  injecting a decoy). Tier 1 (reqwest) — it doesn't fingerprint-block.
+  injecting a decoy). Started on Tier 1 (reqwest) and moved to Tier 2 (curl) in
+  November 2026, when Cloudflare began challenging every Tier-1 request.
 - **Fifth source (scribblehub).** A fourth hand-written adapter and the hardest.
   Cloudflare 403s the curl tier unless it sends a *full* browser header set
   (`Sec-Fetch-*`, `sec-ch-ua*`, `Upgrade-Insecure-Requests`) **and** a `Referer`;
@@ -387,8 +388,8 @@ Because the sync runs unnoticed, it must be inspectable. **Partially implemented
 - **`curl` on Linux.** The Tier-2 fetcher shells out to system `curl` (bundled on
   Windows 10+ and macOS, present on most Linux). On a minimal Linux install it may
   be absent; a missing binary now surfaces an actionable "install curl" error
-  instead of a bare spawn failure. Only the two curl-tier sources (freewebnovel,
-  scribblehub) need it; the other three run on Tier-1 reqwest.
+  instead of a bare spawn failure. Only the three curl-tier sources (freewebnovel,
+  royalroad, scribblehub) need it; the others run on Tier-1 reqwest.
 - **404 gaps no longer wedge a novel (and are surfaced, not hidden).** Adapters
   that *generate* chapter URLs from a count (lightnovelworld, freewebnovel) produce
   a contiguous `1..N`, but real id sequences have holes: lightnovelworld's
