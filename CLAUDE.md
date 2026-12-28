@@ -421,7 +421,12 @@ rules-of-the-road.
   the count, so chapters are numbered by **position**, oldest-first. Series
   page gives `#mypostid` + total; metadata `og:title` /
   `a[href*="/profile/"]` / `span.rnd_stats` + `og:image` (minus
-  `noimagefound`); content `#chp_raw`.
+  `noimagefound`); content `#chp_raw`. On 28 December 2026 Cloudflare answered
+  the ToC POST and chapter pages with an interactive browser check
+  (`Cf-Mitigated: challenge`) while series pages still loaded, so `subscribe`
+  worked and `fetch` didn't. That was seen from one connection only. The
+  fetchers name the check in their error (`fetch::status_error`); don't try to
+  pass it.
 - **novgo.net** (generic profile, the only built-in one): Cloudflare CDN-only,
   Tier 1. Server-rendered; ToC paginated `?page=N` (~50/page); chapter URLs
   `/<slug>/chapter-<n>-<slug>.html`; content `div#chapter-content.chapter-c`
